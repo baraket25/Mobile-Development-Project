@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { colors } from '../constants/colors';
 import TextField from '../components/TextField';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +13,8 @@ export default function RegisterScreen({ navigation }) {
     confirmPassword: '',
   });
   const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [generalError, setGeneralError] = useState('');
 
   const updateField = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -20,6 +22,7 @@ export default function RegisterScreen({ navigation }) {
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
     }
+    setGeneralError('');
   };
 
   const validateForm = () => {
@@ -51,15 +54,36 @@ export default function RegisterScreen({ navigation }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleRegister = () => {
-    if (validateForm()) {
-      // TODO: Implement actual registration API call here
-      // For now, just simulate successful registration
-      register({
-        name: formData.name,
-        email: formData.email,
-      });
+  const getFirebaseErrorMessage = (errorCode) => {
+    switch (errorCode) {
+      case 'auth/email-already-in-use':
+        return 'An account with this email already exists';
+      case 'auth/invalid-email':
+        return 'Invalid email address';
+      case 'auth/operation-not-allowed':
+        return 'Email/password accounts are not enabled';
+      case 'auth/weak-password':
+        return 'Password is too weak';
+      default:
+        return 'Registration failed. Please try again';
     }
+  };
+
+  const handleRegister = async () => {
+    if (!validateForm()) {
+      return;
+    }
+
+    setLoading(true);
+    setGeneralError('');
+
+    const result = await register(formData.email, formData.password, formData.name);
+
+    if (!result.success) {
+      setGeneralError(getFirebaseErrorMessage(result.error?.code || result.error));
+      setLoading(false);
+    }
+    // If successful, the auth state change will automatically navigate to main app
   };
 
   return (
@@ -76,6 +100,12 @@ export default function RegisterScreen({ navigation }) {
           <Text style={styles.subtitle}>Sign up to get started</Text>
 
           <View style={styles.form}>
+            {generalError ? (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{generalError}</Text>
+              </View>
+            ) : null}
+
             <TextField
               label="Full Name"
               placeholder="Enter your full name"
@@ -83,6 +113,7 @@ export default function RegisterScreen({ navigation }) {
               onChangeText={(value) => updateField('name', value)}
               leftIcon="person-outline"
               error={errors.name}
+              editable={!loading}
             />
 
             <TextField
@@ -94,6 +125,7 @@ export default function RegisterScreen({ navigation }) {
               autoCapitalize="none"
               leftIcon="mail-outline"
               error={errors.email}
+              editable={!loading}
             />
 
             <TextField
@@ -103,6 +135,7 @@ export default function RegisterScreen({ navigation }) {
               onChangeText={(value) => updateField('password', value)}
               secureTextEntry
               error={errors.password}
+              editable={!loading}
             />
 
             <TextField
@@ -112,14 +145,20 @@ export default function RegisterScreen({ navigation }) {
               onChangeText={(value) => updateField('confirmPassword', value)}
               secureTextEntry
               error={errors.confirmPassword}
+              editable={!loading}
             />
 
             <TouchableOpacity
-              style={styles.registerButton}
+              style={[styles.registerButton, loading && styles.registerButtonDisabled]}
               onPress={handleRegister}
               activeOpacity={0.8}
+              disabled={loading}
             >
-              <Text style={styles.registerButtonText}>Create Account</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.button.primaryText} />
+              ) : (
+                <Text style={styles.registerButtonText}>Create Account</Text>
+              )}
             </TouchableOpacity>
 
             <View style={styles.loginContainer}>
@@ -177,6 +216,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: colors.button.primaryText,
+  },
+  registerButtonDisabled: {
+    opacity: 0.6,
+  },
+  errorContainer: {
+    backgroundColor: colors.status.error + '20',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: colors.status.error,
+    fontSize: 14,
+    textAlign: 'center',
   },
   loginContainer: {
     flexDirection: 'row',

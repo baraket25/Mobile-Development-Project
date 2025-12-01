@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { colors } from '../constants/colors';
 import TextField from '../components/TextField';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,8 @@ export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [generalError, setGeneralError] = useState('');
 
   const validateForm = () => {
     const newErrors = {};
@@ -29,12 +31,38 @@ export default function LoginScreen({ navigation }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleLogin = () => {
-    if (validateForm()) {
-      // TODO: Implement actual login API call here
-      // For now, just simulate successful login
-      login({ email, name: email.split('@')[0] });
+  const getFirebaseErrorMessage = (errorCode) => {
+    switch (errorCode) {
+      case 'auth/user-not-found':
+        return 'No account found with this email';
+      case 'auth/wrong-password':
+        return 'Incorrect password';
+      case 'auth/invalid-email':
+        return 'Invalid email address';
+      case 'auth/user-disabled':
+        return 'This account has been disabled';
+      case 'auth/too-many-requests':
+        return 'Too many failed attempts. Please try again later';
+      default:
+        return 'Login failed. Please try again';
     }
+  };
+
+  const handleLogin = async () => {
+    if (!validateForm()) {
+      return;
+    }
+
+    setLoading(true);
+    setGeneralError('');
+
+    const result = await login(email, password);
+
+    if (!result.success) {
+      setGeneralError(getFirebaseErrorMessage(result.error?.code || result.error));
+      setLoading(false);
+    }
+    // If successful, the auth state change will automatically navigate to main app
   };
 
   return (
@@ -51,24 +79,40 @@ export default function LoginScreen({ navigation }) {
           <Text style={styles.subtitle}>Welcome back! Please login to your account</Text>
 
           <View style={styles.form}>
+            {generalError ? (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{generalError}</Text>
+              </View>
+            ) : null}
+
             <TextField
               label="Email"
               placeholder="Enter your email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                setGeneralError('');
+                if (errors.email) setErrors({ ...errors, email: '' });
+              }}
               keyboardType="email-address"
               autoCapitalize="none"
               leftIcon="mail-outline"
               error={errors.email}
+              editable={!loading}
             />
 
             <TextField
               label="Password"
               placeholder="Enter your password"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(text) => {
+                setPassword(text);
+                setGeneralError('');
+                if (errors.password) setErrors({ ...errors, password: '' });
+              }}
               secureTextEntry
               error={errors.password}
+              editable={!loading}
             />
 
             <TouchableOpacity
@@ -77,16 +121,22 @@ export default function LoginScreen({ navigation }) {
                 // TODO: Implement forgot password
                 console.log('Forgot password');
               }}
+              disabled={loading}
             >
               <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.loginButton}
+              style={[styles.loginButton, loading && styles.loginButtonDisabled]}
               onPress={handleLogin}
               activeOpacity={0.8}
+              disabled={loading}
             >
-              <Text style={styles.loginButtonText}>Login</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.button.primaryText} />
+              ) : (
+                <Text style={styles.loginButtonText}>Login</Text>
+              )}
             </TouchableOpacity>
 
             <View style={styles.signupContainer}>
@@ -151,6 +201,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: colors.button.primaryText,
+  },
+  loginButtonDisabled: {
+    opacity: 0.6,
+  },
+  errorContainer: {
+    backgroundColor: colors.status.error + '20',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: colors.status.error,
+    fontSize: 14,
+    textAlign: 'center',
   },
   signupContainer: {
     flexDirection: 'row',
