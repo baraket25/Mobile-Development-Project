@@ -42,7 +42,7 @@ export default function TextField({
       >
         {leftIcon && (
           <View style={styles.iconContainer}>
-            <Ionicons name={leftIcon} size={20} color={colors.input.placeholder} />
+            <Ionicons name={leftIcon} size={20} color={colors.accent.primary} />
           </View>
         )}
         <TextInput
@@ -75,13 +75,13 @@ export default function TextField({
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={colors.input.placeholder}
+              color={colors.accent.primary}
             />
           </TouchableOpacity>
         )}
         {rightIcon && !secureTextEntry && (
           <View style={styles.iconContainer}>
-            <Ionicons name={rightIcon} size={20} color={colors.input.placeholder} />
+            <Ionicons name={rightIcon} size={20} color={colors.accent.primary} />
           </View>
         )}
       </View>

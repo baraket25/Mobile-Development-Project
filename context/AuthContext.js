@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { auth } from '../config/firebase';
+import { doc, setDoc, Timestamp } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 
 const AuthContext = createContext();
 
@@ -28,14 +29,44 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const register = async (email, password, name) => {
+  const generateRandomQRCode = () => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let result = '';
+    for (let i = 0; i < 24; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return result;
+  };
+
+  const register = async (userData) => {
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      // You can update the user profile here if needed
-      // await updateProfile(userCredential.user, { displayName: name });
-      return { success: true, user: userCredential.user };
+      // Create Firebase Auth user
+      const userCredential = await createUserWithEmailAndPassword(auth, userData.email, userData.password);
+      const user = userCredential.user;
+
+      // Generate random 24-character QR code
+      const qrCode = generateRandomQRCode();
+
+      // Convert date of birth to Firestore Timestamp
+      const dobTimestamp = Timestamp.fromDate(userData.dob);
+
+      // Create user document in Firestore
+      const userDocRef = doc(db, 'Users', user.uid);
+      await setDoc(userDocRef, {
+        firstName: userData.firstName,
+        lastName: userData.lastName,
+        email: userData.email,
+        phoneNumber: userData.phoneNumber,
+        identityNumber: userData.identityNumber.toString(), // Store as string
+        dob: dobTimestamp,
+        qrCode: qrCode,
+        balanceLBP: 0,
+        balanceUSD: 0,
+      });
+
+      return { success: true, user: user };
     } catch (error) {
-      return { success: false, error: error.message };
+      return { success: false, error: error };
     }
   };
 
