@@ -8,7 +8,8 @@ import {
   Alert,
   ActivityIndicator,
   Linking,
-  Platform
+  Platform,
+  RefreshControl
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { doc, getDoc } from 'firebase/firestore';
@@ -21,21 +22,23 @@ export default function ProfileScreen({ navigation }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     fetchUserData();
   }, [user]);
 
   const fetchUserData = async () => {
-    if (!user?.email) {
+    if (!user?.uid) {
       setLoading(false);
+      setRefreshing(false);
       return;
     }
 
     try {
       const userDocRef = doc(db, 'Users', user.uid);
       const userDocSnap = await getDoc(userDocRef);
-
+      
       if (userDocSnap.exists()) {
         setUserData(userDocSnap.data());
       }
@@ -43,7 +46,13 @@ export default function ProfileScreen({ navigation }) {
       console.error('Error fetching user data:', error);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+  };
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchUserData();
   };
 
   const getUserInitials = () => {
@@ -174,16 +183,23 @@ export default function ProfileScreen({ navigation }) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+    <ScrollView 
+      style={styles.container} 
+      contentContainerStyle={styles.contentContainer}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.accent.primary}
+        />
+      }
+    >
       {/* Profile Header */}
       <View style={styles.profileHeader}>
         <View style={styles.avatarContainer}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{getUserInitials()}</Text>
           </View>
-          <TouchableOpacity style={styles.editIcon}>
-            <Ionicons name="camera-outline" size={20} color={colors.text.primary} />
-          </TouchableOpacity>
         </View>
         <Text style={styles.userName}>{getUserName()}</Text>
         <Text style={styles.userEmail}>{user?.email || ''}</Text>
@@ -239,18 +255,6 @@ export default function ProfileScreen({ navigation }) {
                 <Text style={styles.infoLabel}>Date of Birth</Text>
               </View>
               <Text style={styles.infoValue}>{formatDate(userData.dob)}</Text>
-            </View>
-          </View>
-
-          <View style={styles.infoCard}>
-            <View style={styles.infoRow}>
-              <View style={styles.infoLabelContainer}>
-                <Ionicons name="qr-code-outline" size={20} color={colors.accent.primary} />
-                <Text style={styles.infoLabel}>QR Code</Text>
-              </View>
-              <Text style={[styles.infoValue, styles.qrCodeText]} numberOfLines={1}>
-                {userData.qrCode || 'N/A'}
-              </Text>
             </View>
           </View>
         </View>
@@ -446,10 +450,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     marginLeft: 8,
     textAlign: 'right',
-  },
-  qrCodeText: {
-    fontSize: 12,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
 });
 

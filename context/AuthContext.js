@@ -62,6 +62,7 @@ export function AuthProvider({ children }) {
         qrCode: qrCode,
         balanceLBP: 0,
         balanceUSD: 0,
+        beneficiaries: [], // Initialize empty beneficiaries array
       });
 
       return { success: true, user: user };

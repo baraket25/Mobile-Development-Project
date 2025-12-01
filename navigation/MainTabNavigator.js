@@ -5,8 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 // Import screens
 import HomeScreen from '../screens/HomeScreen';
-import BeneficiariesScreen from '../screens/BeneficiariesScreen';
-import QRCodeScannerScreen from '../screens/QRCodeScannerScreen';
+import BeneficiariesStackNavigator from './BeneficiariesStackNavigator';
+import QRScannerStackNavigator from './QRScannerStackNavigator';
 import StatisticsScreen from '../screens/StatisticsScreen';
 import ProfileStackNavigator from './ProfileStackNavigator';
 
@@ -48,9 +48,10 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Beneficiaries"
-        component={BeneficiariesScreen}
+        component={BeneficiariesStackNavigator}
         options={{
           tabBarLabel: 'Beneficiaries',
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons 
               name={focused ? 'people' : 'people-outline'} 
@@ -62,27 +63,38 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="QRCodeScanner"
-        component={QRCodeScannerScreen}
-        options={{
+        component={QRScannerStackNavigator}
+        options={({ navigation }) => ({
           tabBarLabel: '',
-          tabBarButton: (props) => (
-            <TouchableOpacity
-              {...props}
-              style={[
-                props.style,
-                styles.qrButton,
-              ]}
-            >
-              <View style={styles.qrButtonContainer}>
-                <Ionicons 
-                  name={props.accessibilityState?.selected ? 'qr-code' : 'qr-code-outline'} 
-                  size={32} 
-                  color={props.accessibilityState?.selected ? colors.tabBar.active : colors.tabBar.inactive} 
-                />
-              </View>
-            </TouchableOpacity>
-          ),
-        }}
+          headerShown: false,
+          tabBarButton: (props) => {
+            // Get the current route state to check if this tab is focused
+            const state = navigation.getState();
+            const currentRoute = state?.routes[state?.index];
+            const isFocused = currentRoute?.name === 'QRCodeScanner';
+            
+            return (
+              <TouchableOpacity
+                {...props}
+                style={[
+                  props.style,
+                  styles.qrButton,
+                ]}
+              >
+                <View style={[
+                  styles.qrButtonContainer,
+                  isFocused && styles.qrButtonContainerSelected
+                ]}>
+                  <Ionicons 
+                    name={isFocused ? 'qr-code' : 'qr-code-outline'} 
+                    size={32} 
+                    color={isFocused ? colors.tabBar.active : colors.tabBar.inactive} 
+                  />
+                </View>
+              </TouchableOpacity>
+            );
+          },
+        })}
       />
       <Tab.Screen
         name="Statistics"
@@ -132,6 +144,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 2,
     borderColor: colors.border.primary,
+  },
+  qrButtonContainerSelected: {
+    backgroundColor: colors.accent.muted,
+    borderColor: colors.accent.primary,
+    borderWidth: 3,
   },
 });
 
