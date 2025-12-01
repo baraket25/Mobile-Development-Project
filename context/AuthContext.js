@@ -50,7 +50,7 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
-    isAuthenticated: user,
+    isAuthenticated: !!user,
     loading,
     login,
     register,

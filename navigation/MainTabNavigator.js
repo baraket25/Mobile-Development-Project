@@ -8,7 +8,7 @@ import HomeScreen from '../screens/HomeScreen';
 import BeneficiariesScreen from '../screens/BeneficiariesScreen';
 import QRCodeScannerScreen from '../screens/QRCodeScannerScreen';
 import StatisticsScreen from '../screens/StatisticsScreen';
-import ProfileScreen from '../screens/ProfileScreen';
+import ProfileStackNavigator from './ProfileStackNavigator';
 
 // Import colors
 import { colors } from '../constants/colors';
@@ -100,9 +100,10 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
+        component={ProfileStackNavigator}
         options={{
           tabBarLabel: 'Profile',
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons 
               name={focused ? 'person' : 'person-outline'} 
