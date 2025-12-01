@@ -64,37 +64,33 @@ export default function MainTabNavigator() {
       <Tab.Screen
         name="QRCodeScanner"
         component={QRScannerStackNavigator}
-        options={({ navigation }) => ({
+        options={{
           tabBarLabel: '',
           headerShown: false,
-          tabBarButton: (props) => {
-            // Get the current route state to check if this tab is focused
-            const state = navigation.getState();
-            const currentRoute = state?.routes[state?.index];
-            const isFocused = currentRoute?.name === 'QRCodeScanner';
-            
-            return (
-              <TouchableOpacity
-                {...props}
-                style={[
-                  props.style,
-                  styles.qrButton,
-                ]}
-              >
-                <View style={[
-                  styles.qrButtonContainer,
-                  isFocused && styles.qrButtonContainerSelected
-                ]}>
-                  <Ionicons 
-                    name={isFocused ? 'qr-code' : 'qr-code-outline'} 
-                    size={32} 
-                    color={isFocused ? colors.tabBar.active : colors.tabBar.inactive} 
-                  />
-                </View>
-              </TouchableOpacity>
-            );
-          },
-        })}
+          tabBarIcon: ({ focused, color }) => (
+            <View style={styles.qrButton}>
+              <View style={[
+                styles.qrButtonContainer,
+                focused && styles.qrButtonContainerSelected
+              ]}>
+                <Ionicons 
+                  name={focused ? 'qr-code' : 'qr-code-outline'} 
+                  size={32} 
+                  color={focused ? colors.tabBar.active : colors.tabBar.inactive} 
+                />
+              </View>
+            </View>
+          ),
+          tabBarButton: (props) => (
+            <TouchableOpacity
+              {...props}
+              style={[
+                props.style,
+                styles.qrButton,
+              ]}
+            />
+          ),
+        }}
       />
       <Tab.Screen
         name="Statistics"
@@ -131,7 +127,7 @@ export default function MainTabNavigator() {
 
 const styles = StyleSheet.create({
   qrButton: {
-    top: -20,
+    top: -10,
     justifyContent: 'center',
     alignItems: 'center',
   },
