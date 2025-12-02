@@ -23,6 +23,7 @@ export default function QRCodeScannerScreen({ navigation }) {
 
   const [isScanning, setIsScanning] = useState(false);
   const [isShowingError, setIsShowingError] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
 
   // This ref is the *real* gate that avoids multiple scans firing at once
   const scanLockRef = useRef(false);
@@ -61,12 +62,15 @@ export default function QRCodeScannerScreen({ navigation }) {
   // Reset scanner when screen comes into focus / when leaving
   useFocusEffect(
     useCallback(() => {
+      // Screen is focused - enable scanning
+      setIsFocused(true);
       setIsScanning(false);
       setIsShowingError(false);
       scanLockRef.current = false;
 
       return () => {
-        // Cleanup when leaving the screen
+        // Cleanup when leaving the screen - stop scanning
+        setIsFocused(false);
         setIsScanning(false);
         setIsShowingError(false);
         scanLockRef.current = false;
@@ -132,6 +136,11 @@ export default function QRCodeScannerScreen({ navigation }) {
 
   const handleBarCodeScanned = useCallback(
     async ({ type, data }) => {
+      // Don't scan if screen is not focused
+      if (!isFocused) {
+        return;
+      }
+
       // Hard gate: if we already handled a scan, ignore everything else
       if (scanLockRef.current) {
         return;
@@ -178,7 +187,7 @@ export default function QRCodeScannerScreen({ navigation }) {
         showError('Failed to process QR code. Please try again.');
       }
     },
-    [parseQRCode, showError, user?.uid, navigation]
+    [parseQRCode, showError, user?.uid, navigation, isFocused]
   );
 
   if (!permission) {
@@ -215,37 +224,46 @@ export default function QRCodeScannerScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <CameraView
-        style={styles.camera}
-        facing="back"
-        // Always pass handler; the ref lock controls actual handling
-        onBarcodeScanned={handleBarCodeScanned}
-        barcodeScannerSettings={{
-          barcodeTypes: ['qr'],
-        }}
-      >
-        <View style={styles.overlay}>
-          <View style={styles.scanArea}>
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
-          </View>
-
-          <View style={styles.instructionsContainer}>
-            <Text style={styles.instructionsText}>
-              Position the QR code within the frame
-            </Text>
-          </View>
-
-          {isScanning && (
-            <View style={styles.processingContainer}>
-              <ActivityIndicator size="large" color={colors.accent.primary} />
-              <Text style={styles.processingText}>Processing...</Text>
+      {isFocused ? (
+        <CameraView
+          style={styles.camera}
+          facing="back"
+          onBarcodeScanned={handleBarCodeScanned}
+          barcodeScannerSettings={{
+            barcodeTypes: ['qr'],
+          }}
+        >
+          <View style={styles.overlay}>
+            <View style={styles.scanArea}>
+              <View style={[styles.corner, styles.topLeft]} />
+              <View style={[styles.corner, styles.topRight]} />
+              <View style={[styles.corner, styles.bottomLeft]} />
+              <View style={[styles.corner, styles.bottomRight]} />
             </View>
-          )}
+
+            <View style={styles.instructionsContainer}>
+              <Text style={styles.instructionsText}>
+                Position the QR code within the frame
+              </Text>
+            </View>
+
+            {isScanning && (
+              <View style={styles.processingContainer}>
+                <ActivityIndicator size="large" color={colors.accent.primary} />
+                <Text style={styles.processingText}>Processing...</Text>
+              </View>
+            )}
+          </View>
+        </CameraView>
+      ) : (
+        <View style={[styles.container, styles.centerContent]}>
+          <Ionicons name="camera-outline" size={64} color={colors.text.tertiary} />
+          <Text style={styles.permissionText}>Camera paused</Text>
+          <Text style={styles.permissionSubtext}>
+            Return to this screen to resume scanning
+          </Text>
         </View>
-      </CameraView>
+      )}
     </View>
   );
 }
