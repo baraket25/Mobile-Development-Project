@@ -113,17 +113,49 @@ export default function HomeScreen({ navigation }) {
           : a.timestamp
           ? new Date(a.timestamp)
           : new Date(0); // fallback if missing
-  
+
         const bTime = b?.timestamp?.toDate
           ? b.timestamp.toDate()
           : b.timestamp
           ? new Date(b.timestamp)
           : new Date(0);
-  
+
         return bTime - aTime; // newest first
       });
-  
-      setTransactions(transactionsData.slice(0, 5));
+
+      // Fetch recipient/sender information for each transaction
+      const transactionsWithRecipients = await Promise.all(
+        transactionsData.slice(0, 5).map(async (transaction) => {
+          try {
+            const otherUid = transaction.type === 'sent' ? transaction.toUid : transaction.fromUid;
+            if (otherUid) {
+              const otherUserDocRef = doc(db, 'Users', otherUid);
+              const otherUserDocSnap = await getDoc(otherUserDocRef);
+              if (otherUserDocSnap.exists()) {
+                const otherUserData = otherUserDocSnap.data();
+                return {
+                  ...transaction,
+                  recipientName: getUserName(otherUserData.firstName, otherUserData.lastName),
+                  recipientInitials: getUserInitials(otherUserData.firstName, otherUserData.lastName),
+                  recipientEmail: otherUserData.email || null,
+                  recipientPhone: otherUserData.phoneNumber || null,
+                };
+              }
+            }
+          } catch (error) {
+            console.error(`Error fetching recipient for transaction ${transaction.id}:`, error);
+          }
+          return {
+            ...transaction,
+            recipientName: 'Unknown User',
+            recipientInitials: 'U',
+            recipientEmail: null,
+            recipientPhone: null,
+          };
+        })
+      );
+
+      setTransactions(transactionsWithRecipients);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -165,15 +197,41 @@ export default function HomeScreen({ navigation }) {
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
     
     if (diffDays === 0) {
-      return 'Today';
+      return `Today, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
     } else if (diffDays === 1) {
-      return 'Yesterday';
+      return `Yesterday, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
     } else if (diffDays < 7) {
-      return `${diffDays} days ago`;
+      return `${date.toLocaleDateString('en-US', { weekday: 'short' })}, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
     } else {
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     }
   };
+
+  const getUserName = (firstName, lastName) => {
+    if (firstName && lastName) {
+      return `${firstName} ${lastName}`;
+    }
+    if (firstName) {
+      return firstName;
+    }
+    return 'Unknown User';
+  };
+
+  // const getUserInitials = (firstName, lastName) => {
+  //   if (firstName && lastName) {
+  //     return `${firstName[0]}${lastName[0]}`.toUpperCase();
+  //   }
+  //   if (firstName) {
+  //     return firstName[0].toUpperCase();
+  //   }
+  //   return 'U';
+  // };
 
   const getTransactionIcon = (type) => {
     if (type === 'sent') {
@@ -331,8 +389,12 @@ export default function HomeScreen({ navigation }) {
               key={transaction.id}
               style={styles.transactionItem}
               onPress={() => navigation.navigate('TransactionDetails', { transactionId: transaction.id })}
+              activeOpacity={0.7}
             >
-              <View style={styles.transactionIconContainer}>
+              <View style={[
+                styles.transactionIconContainer,
+                { backgroundColor: getTransactionColor(transaction.type) + '20' }
+              ]}>
                 <Ionicons
                   name={getTransactionIcon(transaction.type)}
                   size={24}
@@ -340,21 +402,29 @@ export default function HomeScreen({ navigation }) {
                 />
               </View>
               <View style={styles.transactionDetails}>
-                <Text style={styles.transactionType}>
-                  {transaction.type === 'sent' ? 'Sent' : transaction.type === 'received' ? 'Received' : 'Transaction'}
+                <View style={styles.transactionHeader}>
+                  <Text style={styles.transactionType}>
+                    {transaction.type === 'sent' ? 'Sent to' : transaction.type === 'received' ? 'Received from' : 'Transaction'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.transactionAmount,
+                      { color: getTransactionColor(transaction.type || 'unknown') },
+                    ]}
+                  >
+                    {transaction.type === 'sent' ? '-' : transaction.type === 'received' ? '+' : ''}
+                    {formatBalance(transaction.amount)} {transaction.currency || ''}
+                  </Text>
+                </View>
+                <Text style={styles.recipientName}>
+                  {transaction.recipientName || 'Unknown User'}
                 </Text>
-                <Text style={styles.transactionDate}>{formatDate(transaction.timestamp)}</Text>
-              </View>
-              <View style={styles.transactionAmountContainer}>
-                <Text
-                  style={[
-                    styles.transactionAmount,
-                    { color: getTransactionColor(transaction.type || 'unknown') },
-                  ]}
-                >
-                  {transaction.type === 'sent' ? '-' : transaction.type === 'received' ? '+' : ''}
-                  {formatBalance(transaction.amount)} {transaction.currency || ''}
-                </Text>
+                <View style={styles.transactionMeta}>
+                  <View style={styles.dateContainer}>
+                    <Ionicons name="time-outline" size={12} color={colors.text.tertiary} />
+                    <Text style={styles.transactionDate}>{formatDate(transaction.timestamp)}</Text>
+                  </View>
+                </View>
               </View>
             </TouchableOpacity>
           ))
@@ -516,34 +586,62 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.background.card,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: colors.border.primary,
   },
   transactionIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background.tertiary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 14,
   },
   transactionDetails: {
     flex: 1,
   },
+  transactionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
   transactionType: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.text.secondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  recipientName: {
     fontSize: 16,
     fontWeight: '600',
     color: colors.text.primary,
-    marginBottom: 4,
+    marginBottom: 8,
+  },
+  transactionMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  dateContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   transactionDate: {
     fontSize: 12,
     color: colors.text.tertiary,
-  },
-  transactionAmountContainer: {
-    alignItems: 'flex-end',
   },
   transactionAmount: {
     fontSize: 16,

@@ -16,6 +16,7 @@ export default function TransactionDetailsScreen({ route }) {
   const { transactionId } = route.params;
   const { user } = useAuth();
   const [transaction, setTransaction] = useState(null);
+  const [otherUserData, setOtherUserData] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -43,6 +44,20 @@ export default function TransactionDetailsScreen({ route }) {
         }
         
         setTransaction(transactionData);
+
+        // Fetch recipient/sender information
+        const otherUid = transactionData.type === 'sent' ? transactionData.toUid : transactionData.fromUid;
+        if (otherUid) {
+          try {
+            const otherUserDocRef = doc(db, 'Users', otherUid);
+            const otherUserDocSnap = await getDoc(otherUserDocRef);
+            if (otherUserDocSnap.exists()) {
+              setOtherUserData(otherUserDocSnap.data());
+            }
+          } catch (error) {
+            console.error('Error fetching other user data:', error);
+          }
+        }
       }
     } catch (error) {
       console.error('Error fetching transaction:', error);
@@ -69,6 +84,51 @@ export default function TransactionDetailsScreen({ route }) {
       hour: '2-digit',
       minute: '2-digit',
     });
+  };
+
+  const formatDateShort = (timestamp) => {
+    if (!timestamp) return '';
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    const now = new Date();
+    const diffTime = Math.abs(now - date);
+    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) {
+      return `Today at ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    } else if (diffDays === 1) {
+      return `Yesterday at ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    } else {
+      return formatDate(timestamp);
+    }
+  };
+
+  const getUserName = (firstName, lastName) => {
+    if (firstName && lastName) {
+      return `${firstName} ${lastName}`;
+    }
+    if (firstName) {
+      return firstName;
+    }
+    return 'Unknown User';
+  };
+
+  const getUserInitials = (firstName, lastName) => {
+    if (firstName && lastName) {
+      return `${firstName[0]}${lastName[0]}`.toUpperCase();
+    }
+    if (firstName) {
+      return firstName[0].toUpperCase();
+    }
+    return 'U';
+  };
+
+  const formatPhoneNumber = (phone) => {
+    if (!phone) return 'N/A';
+    const phoneStr = phone.toString();
+    if (phoneStr.length === 8) {
+      return `${phoneStr.substring(0, 2)} ${phoneStr.substring(2, 5)} ${phoneStr.substring(5)}`;
+    }
+    return phoneStr;
   };
 
   const getTransactionIcon = (type) => {
@@ -140,32 +200,113 @@ export default function TransactionDetailsScreen({ route }) {
           {transaction.type === 'sent' ? 'Sent' : 'Received'}
         </Text>
 
-        {/* Details Card */}
+        {/* Recipient/Sender Information Card */}
+        {otherUserData && (
+          <View style={styles.detailsCard}>
+            <View style={styles.cardHeader}>
+              <Ionicons 
+                name={transaction.type === 'sent' ? 'person-outline' : 'person-add-outline'} 
+                size={20} 
+                color={colors.accent.primary} 
+              />
+              <Text style={styles.cardTitle}>
+                {transaction.type === 'sent' ? 'Recipient' : 'Sender'}
+              </Text>
+            </View>
+            
+            <View style={styles.userInfoSection}>
+              <View style={styles.avatarContainer}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>
+                    {getUserInitials(otherUserData.firstName, otherUserData.lastName)}
+                  </Text>
+                </View>
+              </View>
+              
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>
+                  {getUserName(otherUserData.firstName, otherUserData.lastName)}
+                </Text>
+                
+                {otherUserData.email && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="mail-outline" size={16} color={colors.text.tertiary} />
+                    <Text style={styles.infoText}>{otherUserData.email}</Text>
+                  </View>
+                )}
+                
+                {otherUserData.phoneNumber && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="call-outline" size={16} color={colors.text.tertiary} />
+                    <Text style={styles.infoText}>{formatPhoneNumber(otherUserData.phoneNumber)}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Transaction Details Card */}
         <View style={styles.detailsCard}>
+          <View style={styles.cardHeader}>
+            <Ionicons name="information-circle-outline" size={20} color={colors.accent.primary} />
+            <Text style={styles.cardTitle}>Transaction Details</Text>
+          </View>
+
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Date</Text>
-            <Text style={styles.detailValue}>{formatDate(transaction.timestamp)}</Text>
+            <View style={styles.detailLabelContainer}>
+              <Ionicons name="calendar-outline" size={16} color={colors.text.tertiary} />
+              <Text style={styles.detailLabel}>Date & Time</Text>
+            </View>
+            <Text style={styles.detailValue}>{formatDateShort(transaction.timestamp)}</Text>
+          </View>
+
+          <View style={styles.detailRow}>
+            <View style={styles.detailLabelContainer}>
+              <Ionicons name="cash-outline" size={16} color={colors.text.tertiary} />
+              <Text style={styles.detailLabel}>Amount</Text>
+            </View>
+            <Text style={[styles.detailValue, { color: getTransactionColor(transaction.type) }]}>
+              {formatBalance(transaction.amount)} {transaction.currency}
+            </Text>
           </View>
           
           {transaction.status && (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Status</Text>
-              <Text style={styles.detailValue}>{transaction.status}</Text>
+              <View style={styles.detailLabelContainer}>
+                <Ionicons name="checkmark-circle-outline" size={16} color={colors.text.tertiary} />
+                <Text style={styles.detailLabel}>Status</Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: colors.status.success + '20' }]}>
+                <Text style={[styles.statusText, { color: colors.status.success }]}>
+                  {transaction.status}
+                </Text>
+              </View>
             </View>
           )}
 
           {transaction.transactionId && (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Transaction ID</Text>
-              <Text style={styles.detailValue}>{transaction.transactionId}</Text>
+              <View style={styles.detailLabelContainer}>
+                <Ionicons name="fingerprint-outline" size={16} color={colors.text.tertiary} />
+                <Text style={styles.detailLabel}>Transaction ID</Text>
+              </View>
+              <Text style={[styles.detailValue, styles.transactionId]}>{transaction.transactionId}</Text>
             </View>
           )}
 
           {transaction.description && (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Description</Text>
+            <View style={[styles.detailRow, styles.lastDetailRow]}>
+              <View style={styles.detailLabelContainer}>
+                <Ionicons name="document-text-outline" size={16} color={colors.text.tertiary} />
+                <Text style={styles.detailLabel}>Description</Text>
+              </View>
               <Text style={styles.detailValue}>{transaction.description}</Text>
             </View>
+          )}
+
+          {!transaction.description && (
+            <View style={[styles.detailRow, styles.lastDetailRow]} />
           )}
         </View>
       </View>
@@ -213,16 +354,87 @@ const styles = StyleSheet.create({
   },
   detailsCard: {
     backgroundColor: colors.background.card,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 20,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: colors.border.primary,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text.primary,
+  },
+  userInfoSection: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  avatarContainer: {
+    marginRight: 16,
+  },
+  avatar: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: colors.accent.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: colors.text.inverse,
+  },
+  userInfo: {
+    flex: 1,
+  },
+  userName: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text.primary,
+    marginBottom: 12,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 8,
+  },
+  infoText: {
+    fontSize: 14,
+    color: colors.text.secondary,
+    flex: 1,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: colors.border.primary,
+  },
+  lastDetailRow: {
+    borderBottomWidth: 0,
+  },
+  detailLabelContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
   },
   detailLabel: {
     fontSize: 14,
@@ -232,9 +444,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.text.primary,
     fontWeight: '500',
-    flex: 1,
     textAlign: 'right',
+    flexShrink: 1,
     marginLeft: 16,
+  },
+  transactionId: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    maxWidth: 200,
+  },
+  statusBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textTransform: 'uppercase',
   },
   errorText: {
     fontSize: 16,

@@ -8,14 +8,16 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
-import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 export default function TransactionHistoryScreen({ navigation }) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all'); // 'all', 'sent', 'received'
@@ -108,17 +110,49 @@ export default function TransactionHistoryScreen({ navigation }) {
           : a.timestamp
           ? new Date(a.timestamp)
           : new Date(0);
-  
+
         const bTime = b?.timestamp?.toDate
           ? b.timestamp.toDate()
           : b.timestamp
           ? new Date(b.timestamp)
           : new Date(0);
-  
+
         return bTime - aTime;
       });
-  
-      setTransactions(transactionsData);
+
+      // Fetch recipient/sender information for each transaction
+      const transactionsWithRecipients = await Promise.all(
+        transactionsData.map(async (transaction) => {
+          try {
+            const otherUid = transaction.type === 'sent' ? transaction.toUid : transaction.fromUid;
+            if (otherUid) {
+              const otherUserDocRef = doc(db, 'Users', otherUid);
+              const otherUserDocSnap = await getDoc(otherUserDocRef);
+              if (otherUserDocSnap.exists()) {
+                const otherUserData = otherUserDocSnap.data();
+                return {
+                  ...transaction,
+                  recipientName: getUserName(otherUserData.firstName, otherUserData.lastName),
+                  recipientInitials: getUserInitials(otherUserData.firstName, otherUserData.lastName),
+                  recipientEmail: otherUserData.email || null,
+                  recipientPhone: otherUserData.phoneNumber || null,
+                };
+              }
+            }
+          } catch (error) {
+            console.error(`Error fetching recipient for transaction ${transaction.id}:`, error);
+          }
+          return {
+            ...transaction,
+            recipientName: 'Unknown User',
+            recipientInitials: 'U',
+            recipientEmail: null,
+            recipientPhone: null,
+          };
+        })
+      );
+
+      setTransactions(transactionsWithRecipients);
     } catch (error) {
       console.error('Error fetching transactions:', error);
     } finally {
@@ -137,13 +171,45 @@ export default function TransactionHistoryScreen({ navigation }) {
   const formatDate = (timestamp) => {
     if (!timestamp) return '';
     const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const now = new Date();
+    const diffTime = Math.abs(now - date);
+    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) {
+      return `Today, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    } else if (diffDays === 1) {
+      return `Yesterday, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    } else if (diffDays < 7) {
+      return `${date.toLocaleDateString('en-US', { weekday: 'short' })}, ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    } else {
+      return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+  };
+
+  const getUserName = (firstName, lastName) => {
+    if (firstName && lastName) {
+      return `${firstName} ${lastName}`;
+    }
+    if (firstName) {
+      return firstName;
+    }
+    return 'Unknown User';
+  };
+
+  const getUserInitials = (firstName, lastName) => {
+    if (firstName && lastName) {
+      return `${firstName[0]}${lastName[0]}`.toUpperCase();
+    }
+    if (firstName) {
+      return firstName[0].toUpperCase();
+    }
+    return 'U';
   };
 
   const getTransactionIcon = (type) => {
@@ -218,7 +284,11 @@ export default function TransactionHistoryScreen({ navigation }) {
       </View>
 
       {/* Transactions List */}
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.scrollView} 
+        contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+        showsVerticalScrollIndicator={false}
+      >
         {transactions.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>No transactions found</Text>
@@ -229,8 +299,12 @@ export default function TransactionHistoryScreen({ navigation }) {
               key={transaction.id}
               style={styles.transactionItem}
               onPress={() => navigation.navigate('TransactionDetails', { transactionId: transaction.id })}
+              activeOpacity={0.7}
             >
-              <View style={styles.transactionIconContainer}>
+              <View style={[
+                styles.transactionIconContainer,
+                { backgroundColor: getTransactionColor(transaction.type) + '20' }
+              ]}>
                 <Ionicons
                   name={getTransactionIcon(transaction.type)}
                   size={24}
@@ -238,21 +312,29 @@ export default function TransactionHistoryScreen({ navigation }) {
                 />
               </View>
               <View style={styles.transactionDetails}>
-                <Text style={styles.transactionType}>
-                  {transaction.type === 'sent' ? 'Sent' : transaction.type === 'received' ? 'Received' : 'Transaction'}
+                <View style={styles.transactionHeader}>
+                  <Text style={styles.transactionType}>
+                    {transaction.type === 'sent' ? 'Sent to' : transaction.type === 'received' ? 'Received from' : 'Transaction'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.transactionAmount,
+                      { color: getTransactionColor(transaction.type || 'unknown') },
+                    ]}
+                  >
+                    {transaction.type === 'sent' ? '-' : transaction.type === 'received' ? '+' : ''}
+                    {formatBalance(transaction.amount)} {transaction.currency || ''}
+                  </Text>
+                </View>
+                <Text style={styles.recipientName}>
+                  {transaction.recipientName || 'Unknown User'}
                 </Text>
-                <Text style={styles.transactionDate}>{formatDate(transaction.timestamp)}</Text>
-              </View>
-              <View style={styles.transactionAmountContainer}>
-                <Text
-                  style={[
-                    styles.transactionAmount,
-                    { color: getTransactionColor(transaction.type || 'unknown') },
-                  ]}
-                >
-                  {transaction.type === 'sent' ? '-' : transaction.type === 'received' ? '+' : ''}
-                  {formatBalance(transaction.amount)} {transaction.currency || ''}
-                </Text>
+                <View style={styles.transactionMeta}>
+                  <View style={styles.dateContainer}>
+                    <Ionicons name="time-outline" size={12} color={colors.text.tertiary} />
+                    <Text style={styles.transactionDate}>{formatDate(transaction.timestamp)}</Text>
+                  </View>
+                </View>
               </View>
             </TouchableOpacity>
           ))
@@ -313,35 +395,63 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.background.card,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     marginHorizontal: 20,
     marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: colors.border.primary,
   },
   transactionIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background.tertiary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 14,
   },
   transactionDetails: {
     flex: 1,
   },
+  transactionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
   transactionType: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.text.secondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  recipientName: {
     fontSize: 16,
     fontWeight: '600',
     color: colors.text.primary,
-    marginBottom: 4,
+    marginBottom: 8,
+  },
+  transactionMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  dateContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   transactionDate: {
     fontSize: 12,
     color: colors.text.tertiary,
-  },
-  transactionAmountContainer: {
-    alignItems: 'flex-end',
   },
   transactionAmount: {
     fontSize: 16,
