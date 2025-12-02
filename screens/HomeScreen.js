@@ -22,8 +22,9 @@ export default function HomeScreen({ navigation }) {
   const [userData, setUserData] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [lbpVisible, setLbpVisible] = useState(true);
-  const [usdVisible, setUsdVisible] = useState(true);
+  const [lbpVisible, setLbpVisible] = useState(false);
+  const [usdVisible, setUsdVisible] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(0);
 
   useEffect(() => {
     fetchData();
@@ -176,9 +177,14 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <View style={styles.safeArea}>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      {/* Fixed Header */}
+      <View 
+        style={[styles.header, { paddingTop: insets.top + 20 }]}
+        onLayout={(event) => {
+          const { height } = event.nativeEvent.layout;
+          setHeaderHeight(height);
+        }}
+      >
         {/* Top Row */}
         <View style={styles.topRow}>
           <View style={styles.initialsContainer}>
@@ -240,6 +246,15 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
+      {/* Scrollable Content */}
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: headerHeight || insets.top + 200 }
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
       {/* Send/Receive Section */}
       <View style={styles.actionSection}>
         <TouchableOpacity
@@ -325,6 +340,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background.primary,
   },
+  scrollContent: {
+    flexGrow: 1,
+    minHeight: '100%',
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -337,6 +356,12 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 24,
     paddingBottom: 24,
     paddingHorizontal: 20,
+    zIndex: 10,
+    overflow: 'hidden',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
   topRow: {
     flexDirection: 'row',
