@@ -12,23 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import TextField from '../components/TextField';
+import ReasonPickerModal from '../components/ReasonPickerModal';
 import { useAuth } from '../context/AuthContext';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-
-// Static list of transaction reasons
-const TRANSACTION_REASONS = [
-  'Payment for Services',
-  'Gift',
-  'Family Support',
-  'Bill Payment',
-  'Shopping',
-  'Food & Dining',
-  'Transportation',
-  'Medical Expenses',
-  'Education',
-  'Other',
-];
 
 export default function SendScreen({ navigation, route }) {
   const { user } = useAuth();
@@ -323,7 +310,7 @@ export default function SendScreen({ navigation, route }) {
           <Text style={styles.sectionTitle}>Transaction Reason</Text>
           <TouchableOpacity
             style={styles.reasonPicker}
-            onPress={() => setShowReasonPicker(!showReasonPicker)}
+            onPress={() => setShowReasonPicker(true)}
             activeOpacity={0.8}
           >
             <View style={styles.reasonPickerContent}>
@@ -337,43 +324,20 @@ export default function SendScreen({ navigation, route }) {
               </Text>
             </View>
             <Ionicons
-              name={showReasonPicker ? 'chevron-up' : 'chevron-down'}
+              name="chevron-down"
               size={20}
               color={colors.text.secondary}
             />
           </TouchableOpacity>
-
-          {showReasonPicker && (
-            <View style={styles.reasonList}>
-              {TRANSACTION_REASONS.map((reasonOption) => (
-                <TouchableOpacity
-                  key={reasonOption}
-                  style={[
-                    styles.reasonItem,
-                    reason === reasonOption && styles.reasonItemActive,
-                  ]}
-                  onPress={() => {
-                    setReason(reasonOption);
-                    setShowReasonPicker(false);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.reasonItemText,
-                      reason === reasonOption && styles.reasonItemTextActive,
-                    ]}
-                  >
-                    {reasonOption}
-                  </Text>
-                  {reason === reasonOption && (
-                    <Ionicons name="checkmark" size={20} color={colors.accent.primary} />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
         </View>
+
+        {/* Reason Picker Modal */}
+        <ReasonPickerModal
+          visible={showReasonPicker}
+          onClose={() => setShowReasonPicker(false)}
+          selectedReason={reason}
+          onSelectReason={setReason}
+        />
 
         {/* Continue Button */}
         <TouchableOpacity
@@ -543,34 +507,6 @@ const styles = StyleSheet.create({
   },
   reasonPickerPlaceholder: {
     color: colors.input.placeholder,
-  },
-  reasonList: {
-    backgroundColor: colors.background.card,
-    borderRadius: 8,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.border.primary,
-    maxHeight: 300,
-  },
-  reasonItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border.primary,
-  },
-  reasonItemActive: {
-    backgroundColor: colors.accent.primary + '10',
-  },
-  reasonItemText: {
-    fontSize: 16,
-    color: colors.text.primary,
-  },
-  reasonItemTextActive: {
-    color: colors.accent.primary,
-    fontWeight: '600',
   },
   continueButton: {
     flexDirection: 'row',
