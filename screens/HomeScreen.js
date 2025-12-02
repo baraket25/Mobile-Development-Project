@@ -285,7 +285,11 @@ export default function HomeScreen({ navigation }) {
             <Ionicons name="flash-outline" size={32} color={colors.accent.primary} />
           </View>
 
-          <TouchableOpacity style={styles.initialsContainer}>
+          <TouchableOpacity
+            style={styles.initialsContainer}
+            onPress={() => navigation.navigate('Notifications')}
+            activeOpacity={0.7}
+          >
             <Ionicons name="notifications-outline" size={24} color={colors.text.inverse} />
           </TouchableOpacity>
         </View>

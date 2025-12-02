@@ -4,12 +4,12 @@ import { CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
-import { doc, getDoc, updateDoc, increment, Timestamp, collection, addDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, increment, Timestamp, collection, addDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 export default function PaymentConfirmationScreen({ route, navigation }) {
   const { user } = useAuth();
-  const { recipientUid, amount, currency, reason } = route.params;
+  const { recipientUid, amount, currency, reason, fromQRCode } = route.params;
   const [recipientData, setRecipientData] = useState(null);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -111,7 +111,7 @@ export default function PaymentConfirmationScreen({ route, navigation }) {
       });
 
       // Create transaction record
-      await addDoc(collection(db, 'Transactions'), {
+      const transactionRef = await addDoc(collection(db, 'Transactions'), {
         fromUid: user.uid,
         toUid: recipientUid,
         amount: amount,
@@ -120,6 +120,26 @@ export default function PaymentConfirmationScreen({ route, navigation }) {
         timestamp: Timestamp.now(),
         status: 'completed',
       });
+
+      // Add notification to recipient (only if not from QR code flow)
+      if (!fromQRCode) {
+        try {
+          const notificationsDocRef = doc(db, 'Notifications', recipientUid);
+          const notificationItem = {
+            senderId: user.uid,
+            amount: amount,
+            currency: currency,
+            sentAt: Timestamp.now(),
+            transactionId: transactionRef.id, // Include transaction ID for navigation
+          };
+          await updateDoc(notificationsDocRef, {
+            items: arrayUnion(notificationItem),
+          });
+        } catch (error) {
+          console.error('Error adding notification:', error);
+          // Don't fail the transaction if notification fails
+        }
+      }
 
       Alert.alert(
         'Success',

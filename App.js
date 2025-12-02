@@ -11,6 +11,9 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthStackNavigator from './navigation/AuthStackNavigator';
 import MainTabNavigator from './navigation/MainTabNavigator';
 
+// Import components
+import NotificationListener from './components/NotificationListener';
+
 // Import colors
 import { colors } from './constants/colors';
 
@@ -29,6 +32,7 @@ function AppNavigator() {
   return (
     <NavigationContainer>
       <StatusBar style='light'/>
+      {isAuthenticated && <NotificationListener />}
       {isAuthenticated ? <MainTabNavigator /> : <AuthStackNavigator />}
     </NavigationContainer>
   );

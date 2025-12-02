@@ -9,6 +9,7 @@ import EnterAmountScreen from '../screens/EnterAmountScreen';
 import TransactionHistoryScreen from '../screens/TransactionHistoryScreen';
 import TransactionDetailsScreen from '../screens/TransactionDetailsScreen';
 import PaymentConfirmationScreen from '../screens/PaymentConfirmationScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -64,6 +65,13 @@ export default function HomeStackNavigator() {
         options={{
           title: 'Confirm Payment',
           presentation: 'modal',
+        }}
+      />
+      <Stack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{
+          title: 'Notifications',
         }}
       />
     </Stack.Navigator>

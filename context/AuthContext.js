@@ -65,6 +65,12 @@ export function AuthProvider({ children }) {
         beneficiaries: [], // Initialize empty beneficiaries array
       });
 
+      // Initialize notifications document with empty array
+      const notificationsDocRef = doc(db, 'Notifications', user.uid);
+      await setDoc(notificationsDocRef, {
+        items: [],
+      });
+
       return { success: true, user: user };
     } catch (error) {
       return { success: false, error: error };

@@ -27,6 +27,7 @@ export default function QRReasonScreen({ route, navigation }) {
       amount,
       currency,
       reason,
+      fromQRCode: true, // Flag to indicate this is from QR code flow
     });
   };
 
