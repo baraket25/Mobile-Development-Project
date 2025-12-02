@@ -1,26 +1,493 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  ActivityIndicator,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
+import { useAuth } from '../context/AuthContext';
+import { doc, getDoc, collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
+import { db } from '../config/firebase';
 
-export default function HomeScreen() {
+export default function HomeScreen({ navigation }) {
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [userData, setUserData] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [lbpVisible, setLbpVisible] = useState(true);
+  const [usdVisible, setUsdVisible] = useState(true);
+
+  useEffect(() => {
+    fetchData();
+  }, [user]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchData();
+    }, [user])
+  );
+
+  const fetchData = async () => {
+    if (!user?.uid) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      // Fetch user data
+      const userDocRef = doc(db, 'Users', user.uid);
+      const userDocSnap = await getDoc(userDocRef);
+      
+      if (userDocSnap.exists()) {
+        setUserData(userDocSnap.data());
+      }
+
+      // Fetch recent transactions (both sent and received)
+      const transactionsRef = collection(db, 'transactions');
+      
+      // Query for sent transactions
+      const sentQuery = query(
+        transactionsRef,
+        where('fromUserId', '==', user.uid),
+        orderBy('timestamp', 'desc'),
+        limit(5)
+      );
+      
+      // Query for received transactions
+      const receivedQuery = query(
+        transactionsRef,
+        where('toUserId', '==', user.uid),
+        orderBy('timestamp', 'desc'),
+        limit(5)
+      );
+      
+      const [sentSnapshot, receivedSnapshot] = await Promise.all([
+        getDocs(sentQuery).catch(() => ({ docs: [] })),
+        getDocs(receivedQuery).catch(() => ({ docs: [] })),
+      ]);
+      
+      const transactionsData = [];
+      
+      // Process sent transactions
+      sentSnapshot.forEach((doc) => {
+        transactionsData.push({
+          id: doc.id,
+          ...doc.data(),
+          type: 'sent',
+        });
+      });
+      
+      // Process received transactions
+      receivedSnapshot.forEach((doc) => {
+        transactionsData.push({
+          id: doc.id,
+          ...doc.data(),
+          type: 'received',
+        });
+      });
+      
+      // Sort by timestamp and limit to 5 most recent
+      transactionsData.sort((a, b) => {
+        const aTime = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp);
+        const bTime = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp);
+        return bTime - aTime;
+      });
+      
+      setTransactions(transactionsData.slice(0, 5));
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getUserInitials = () => {
+    if (userData?.firstName && userData?.lastName) {
+      return `${userData.firstName[0]}${userData.lastName[0]}`.toUpperCase();
+    }
+    if (userData?.firstName) {
+      return userData.firstName[0].toUpperCase();
+    }
+    if (user?.email) {
+      return user.email[0].toUpperCase();
+    }
+    return 'U';
+  };
+
+  const formatBalance = (amount) => {
+    if (amount === null || amount === undefined) return '0.00';
+    return parseFloat(amount).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
+
+  const formatDate = (timestamp) => {
+    if (!timestamp) return '';
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    const now = new Date();
+    const diffTime = Math.abs(now - date);
+    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) {
+      return 'Today';
+    } else if (diffDays === 1) {
+      return 'Yesterday';
+    } else if (diffDays < 7) {
+      return `${diffDays} days ago`;
+    } else {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+  };
+
+  const getTransactionIcon = (type) => {
+    if (type === 'sent') {
+      return 'arrow-up-circle';
+    } else if (type === 'received') {
+      return 'arrow-down-circle';
+    }
+    return 'swap-horizontal';
+  };
+
+  const getTransactionColor = (type) => {
+    if (type === 'sent') {
+      return colors.status.error;
+    } else if (type === 'received') {
+      return colors.status.success;
+    }
+    return colors.text.secondary;
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.loadingContainer, { paddingTop: insets.top }]}>
+        <ActivityIndicator size="large" color={colors.accent.primary} />
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Home</Text>
+    <View style={styles.safeArea}>
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+        {/* Top Row */}
+        <View style={styles.topRow}>
+          <View style={styles.initialsContainer}>
+            <Text style={styles.initialsText}>{getUserInitials()}</Text>
+          </View>
+          
+          <View style={styles.appIconContainer}>
+            <Image 
+              source={require('../assets/icon.png')} 
+              style={styles.appIcon}
+              resizeMode="contain"
+            />
+          </View>
+          
+          <TouchableOpacity style={styles.bellContainer}>
+            <Ionicons name="notifications-outline" size={24} color={colors.text.primary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Balance Views */}
+        <View style={styles.balanceContainer}>
+          <View style={styles.balanceView}>
+            <Text style={styles.balanceLabel}>LBP Balance</Text>
+            <View style={styles.balanceRow}>
+              <Text style={styles.balanceAmount}>
+                {lbpVisible ? `${formatBalance(userData?.balanceLBP || 0)} LBP` : '••••••'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setLbpVisible(!lbpVisible)}
+                style={styles.eyeButton}
+              >
+                <Ionicons
+                  name={lbpVisible ? 'eye-outline' : 'eye-off-outline'}
+                  size={20}
+                  color={colors.text.secondary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.balanceView}>
+            <Text style={styles.balanceLabel}>USD Balance</Text>
+            <View style={styles.balanceRow}>
+              <Text style={styles.balanceAmount}>
+                {usdVisible ? `${formatBalance(userData?.balanceUSD || 0)} USD` : '••••••'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setUsdVisible(!usdVisible)}
+                style={styles.eyeButton}
+              >
+                <Ionicons
+                  name={usdVisible ? 'eye-outline' : 'eye-off-outline'}
+                  size={20}
+                  color={colors.text.secondary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Send/Receive Section */}
+      <View style={styles.actionSection}>
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => navigation.navigate('Send')}
+        >
+          <View style={styles.actionCircle}>
+            <Ionicons name="arrow-up" size={32} color={colors.accent.primary} />
+          </View>
+          <Text style={styles.actionText}>Send</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => navigation.navigate('EnterAmount')}
+        >
+          <View style={styles.actionCircle}>
+            <Ionicons name="qr-code" size={32} color={colors.accent.primary} />
+          </View>
+          <Text style={styles.actionText}>Receive</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Transactions Section */}
+      <View style={styles.transactionsSection}>
+        <View style={styles.transactionsHeader}>
+          <Text style={styles.sectionTitle}>Recent Transactions</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('TransactionHistory')}>
+            <Text style={styles.viewAllText}>View All</Text>
+          </TouchableOpacity>
+        </View>
+
+        {transactions.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No transactions yet</Text>
+          </View>
+        ) : (
+          transactions.map((transaction) => (
+            <TouchableOpacity
+              key={transaction.id}
+              style={styles.transactionItem}
+              onPress={() => navigation.navigate('TransactionDetails', { transactionId: transaction.id })}
+            >
+              <View style={styles.transactionIconContainer}>
+                <Ionicons
+                  name={getTransactionIcon(transaction.type)}
+                  size={24}
+                  color={getTransactionColor(transaction.type)}
+                />
+              </View>
+              <View style={styles.transactionDetails}>
+                <Text style={styles.transactionType}>
+                  {transaction.type === 'sent' ? 'Sent' : transaction.type === 'received' ? 'Received' : 'Transaction'}
+                </Text>
+                <Text style={styles.transactionDate}>{formatDate(transaction.timestamp)}</Text>
+              </View>
+              <View style={styles.transactionAmountContainer}>
+                <Text
+                  style={[
+                    styles.transactionAmount,
+                    { color: getTransactionColor(transaction.type || 'unknown') },
+                  ]}
+                >
+                  {transaction.type === 'sent' ? '-' : transaction.type === 'received' ? '+' : ''}
+                  {formatBalance(transaction.amount)} {transaction.currency || ''}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        )}
+      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background.primary,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  title: {
-    fontSize: 24,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.background.primary,
+  },
+  header: {
+    backgroundColor: colors.background.secondary,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  initialsContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.accent.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  initialsText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: colors.text.inverse,
+  },
+  appIconContainer: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  appIcon: {
+    width: 40,
+    height: 40,
+  },
+  bellContainer: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  balanceContainer: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  balanceView: {
+    flex: 1,
+    backgroundColor: colors.background.card,
+    borderRadius: 12,
+    padding: 16,
+  },
+  balanceLabel: {
+    fontSize: 12,
+    color: colors.text.tertiary,
+    marginBottom: 8,
+  },
+  balanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  balanceAmount: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: colors.text.primary,
+    flex: 1,
+  },
+  eyeButton: {
+    padding: 4,
+  },
+  actionSection: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingVertical: 32,
+    gap: 12,
+  },
+  actionButton: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  actionCircle: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: colors.background.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  actionText: {
+    fontSize: 14,
+    color: colors.text.primary,
+    fontWeight: '500',
+  },
+  transactionsSection: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  transactionsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 18,
     fontWeight: 'bold',
     color: colors.text.primary,
   },
+  viewAllText: {
+    fontSize: 14,
+    color: colors.accent.primary,
+    fontWeight: '500',
+  },
+  emptyContainer: {
+    paddingVertical: 32,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: colors.text.tertiary,
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background.card,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  transactionIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.background.tertiary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  transactionDetails: {
+    flex: 1,
+  },
+  transactionType: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text.primary,
+    marginBottom: 4,
+  },
+  transactionDate: {
+    fontSize: 12,
+    color: colors.text.tertiary,
+  },
+  transactionAmountContainer: {
+    alignItems: 'flex-end',
+  },
+  transactionAmount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
 });
-

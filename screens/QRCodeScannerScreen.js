@@ -1,5 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,8 +18,12 @@ import { db } from '../config/firebase';
 export default function QRCodeScannerScreen({ navigation }) {
   const { user } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
-  const [processing, setProcessing] = useState(false);
+
+  const [isScanning, setIsScanning] = useState(false);
+  const [isShowingError, setIsShowingError] = useState(false);
+
+  // This ref is the *real* gate that avoids multiple scans firing at once
+  const scanLockRef = useRef(false);
 
   useEffect(() => {
     if (permission && !permission.granted) {
@@ -20,26 +31,34 @@ export default function QRCodeScannerScreen({ navigation }) {
     }
   }, [permission]);
 
-  // Reset scanner when screen comes into focus
+  // Reset scanner when screen comes into focus / when leaving
   useFocusEffect(
-    React.useCallback(() => {
-      setScanned(false);
-      setProcessing(false);
+    useCallback(() => {
+      setIsScanning(false);
+      setIsShowingError(false);
+      scanLockRef.current = false;
+
+      return () => {
+        // Cleanup when leaving the screen
+        setIsScanning(false);
+        setIsShowingError(false);
+        scanLockRef.current = false;
+      };
     }, [])
   );
 
-  const parseQRCode = (data) => {
+  const parseQRCode = useCallback((data) => {
     try {
       // Format: "uid-amount-LBP" or "uid-amount-USD"
       const parts = data.split('-');
-      
+
       if (parts.length < 3) {
         return null;
       }
 
       const uid = parts[0];
       const amount = parseFloat(parts[1]);
-      const currency = parts[2].toUpperCase(); // Get the currency (LBP or USD)
+      const currency = parts[2].toUpperCase(); // LBP or USD
 
       if (!uid || isNaN(amount) || amount <= 0) {
         return null;
@@ -59,75 +78,81 @@ export default function QRCodeScannerScreen({ navigation }) {
       console.error('Error parsing QR code:', error);
       return null;
     }
-  };
+  }, []);
 
-  const verifyQRCode = async (parsedData) => {
-    try {
-      // Verify recipient exists
-      const recipientDocRef = doc(db, 'Users', parsedData.uid);
-      const recipientDocSnap = await getDoc(recipientDocRef);
+  const showError = useCallback((message) => {
+    setIsShowingError(true);
 
-      if (!recipientDocSnap.exists()) {
-        Alert.alert('Error', 'Invalid QR code. Recipient not found.');
-        return false;
+    Alert.alert(
+      'Error',
+      message,
+      [
+        {
+          text: 'OK',
+          onPress: () => {
+            setIsShowingError(false);
+            setIsScanning(false);
+            // Re-enable scanning after user closes the alert
+            scanLockRef.current = false;
+          },
+        },
+      ],
+      {
+        cancelable: false,
       }
+    );
+  }, []);
 
-      // Check if trying to send to yourself
-      if (parsedData.uid === user.uid) {
-        Alert.alert('Error', 'You cannot send money to yourself.');
-        return false;
-      }
-
-      return true;
-    } catch (error) {
-      console.error('Error verifying QR code:', error);
-      Alert.alert('Error', 'Failed to verify QR code. Please try again.');
-      return false;
-    }
-  };
-
-  const handleBarCodeScanned = async ({ type, data }) => {
-    if (scanned || processing) return;
-
-    setScanned(true);
-    setProcessing(true);
-
-    try {
-      // Parse QR code
-      const parsedData = parseQRCode(data);
-
-      if (!parsedData) {
-        Alert.alert('Invalid QR Code', 'The scanned QR code is not in the correct format.');
-        setScanned(false);
-        setProcessing(false);
+  const handleBarCodeScanned = useCallback(
+    async ({ type, data }) => {
+      // Hard gate: if we already handled a scan, ignore everything else
+      if (scanLockRef.current) {
         return;
       }
 
-      // Verify QR code
-      const isValid = await verifyQRCode(parsedData);
+      // Lock immediately – this is synchronous and works on iOS
+      scanLockRef.current = true;
+      setIsScanning(true);
 
-      if (!isValid) {
-        setScanned(false);
-        setProcessing(false);
-        return;
+      try {
+        // Parse QR code
+        const parsedData = parseQRCode(data);
+        if (!parsedData) {
+          showError('The scanned QR code is not in the correct format.');
+          return;
+        }
+
+        // Check if trying to send to yourself
+        if (parsedData.uid === user?.uid) {
+          showError('You cannot send money to yourself.');
+          return;
+        }
+
+        // Verify recipient exists
+        const recipientDocRef = doc(db, 'Users', parsedData.uid);
+        const recipientDocSnap = await getDoc(recipientDocRef);
+
+        if (!recipientDocSnap.exists()) {
+          showError('Invalid QR code. Recipient not found.');
+          return;
+        }
+
+        // All checks passed - navigate to confirmation
+        setIsScanning(false);
+        // Keep the lock true while we navigate; when the user comes back,
+        // useFocusEffect will reset the lock.
+        navigation.navigate('PaymentConfirmation', {
+          recipientUid: parsedData.uid,
+          amount: parsedData.amount,
+          currency: parsedData.currency,
+        });
+      } catch (error) {
+        console.error('Error handling QR code:', error);
+        showError('Failed to process QR code. Please try again.');
       }
-
-      // Stop scanning when navigating to confirmation
-      // Keep scanned and processing true to prevent further scans
-      
-      // Navigate to confirmation screen
-      navigation.navigate('PaymentConfirmation', {
-        recipientUid: parsedData.uid,
-        amount: parsedData.amount,
-        currency: parsedData.currency,
-      });
-    } catch (error) {
-      console.error('Error handling QR code:', error);
-      Alert.alert('Error', 'Failed to process QR code. Please try again.');
-      setScanned(false);
-      setProcessing(false);
-    }
-  };
+    },
+    [parseQRCode, showError, user?.uid, navigation]
+  );
 
   if (!permission) {
     return (
@@ -142,7 +167,9 @@ export default function QRCodeScannerScreen({ navigation }) {
       <View style={[styles.container, styles.centerContent]}>
         <Ionicons name="camera-outline" size={64} color={colors.text.tertiary} />
         <Text style={styles.permissionText}>Camera permission is required</Text>
-        <Text style={styles.permissionSubtext}>Please grant camera access to scan QR codes</Text>
+        <Text style={styles.permissionSubtext}>
+          Please grant camera access to scan QR codes
+        </Text>
         <TouchableOpacity
           style={styles.permissionButton}
           onPress={requestPermission}
@@ -159,7 +186,8 @@ export default function QRCodeScannerScreen({ navigation }) {
       <CameraView
         style={styles.camera}
         facing="back"
-        onBarcodeScanned={(scanned || processing) ? undefined : handleBarCodeScanned}
+        // Always pass handler; the ref lock controls actual handling
+        onBarcodeScanned={handleBarCodeScanned}
         barcodeScannerSettings={{
           barcodeTypes: ['qr'],
         }}
@@ -178,7 +206,7 @@ export default function QRCodeScannerScreen({ navigation }) {
             </Text>
           </View>
 
-          {processing && (
+          {isScanning && (
             <View style={styles.processingContainer}>
               <ActivityIndicator size="large" color={colors.accent.primary} />
               <Text style={styles.processingText}>Processing...</Text>
@@ -298,4 +326,3 @@ const styles = StyleSheet.create({
     color: colors.button.primaryText,
   },
 });
-
