@@ -177,7 +177,20 @@ export default function BeneficiariesScreen({ navigation }) {
         ) : (
           beneficiaries.map((beneficiary) => (
             <View key={beneficiary.uid} style={styles.beneficiaryCard}>
-              <View style={styles.beneficiaryCardContent}>
+              <TouchableOpacity
+                style={styles.beneficiaryCardContent}
+                onPress={() => {
+                  // Navigate to Send screen in Home stack
+                  navigation.navigate('Home', {
+                    screen: 'Send',
+                    params: {
+                      prefillPhoneNumber: beneficiary.phoneNumber?.toString() || '',
+                      prefillRecipientUid: beneficiary.uid,
+                    },
+                  });
+                }}
+                activeOpacity={0.7}
+              >
                 <View style={styles.avatar}>
                   <Text style={styles.avatarText}>
                     {getUserInitials(beneficiary.firstName, beneficiary.lastName)}
@@ -194,7 +207,10 @@ export default function BeneficiariesScreen({ navigation }) {
                     <Text style={styles.beneficiaryEmail}>{beneficiary.email}</Text>
                   )}
                 </View>
-              </View>
+                <View style={styles.sendButton}>
+                  <Ionicons name="arrow-forward-circle" size={24} color={colors.accent.primary} />
+                </View>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.deleteButton}
                 onPress={() => handleDeleteBeneficiary(beneficiary)}
@@ -260,6 +276,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+  },
+  sendButton: {
+    marginLeft: 8,
+    padding: 4,
   },
   avatar: {
     width: 50,

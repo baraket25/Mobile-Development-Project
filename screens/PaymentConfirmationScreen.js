@@ -8,7 +8,7 @@ import { db } from '../config/firebase';
 
 export default function PaymentConfirmationScreen({ route, navigation }) {
   const { user } = useAuth();
-  const { recipientUid, amount, currency } = route.params;
+  const { recipientUid, amount, currency, reason } = route.params;
   const [recipientData, setRecipientData] = useState(null);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -115,6 +115,7 @@ export default function PaymentConfirmationScreen({ route, navigation }) {
         toUid: recipientUid,
         amount: amount,
         currency: currency,
+        reason: reason || 'Other',
         timestamp: Timestamp.now(),
         status: 'completed',
       });
@@ -184,6 +185,13 @@ export default function PaymentConfirmationScreen({ route, navigation }) {
             <Text style={styles.detailLabel}>Currency</Text>
             <Text style={styles.detailValue}>{currency}</Text>
           </View>
+
+          {reason && (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Reason</Text>
+              <Text style={styles.detailValue}>{reason}</Text>
+            </View>
+          )}
 
           <View style={styles.separator} />
 

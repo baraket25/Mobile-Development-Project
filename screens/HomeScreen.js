@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
-import { doc, getDoc, collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 export default function HomeScreen({ navigation }) {
@@ -60,25 +60,25 @@ export default function HomeScreen({ navigation }) {
         setUserData(userDocSnap.data());
       }
   
-      // Fetch recent transactions (both sent and received)
+      // ===============================
+      // Fetch latest sent + received
+      // ===============================
       const transactionsRef = collection(db, 'Transactions');
   
-      // ⬇️ Removed orderBy('timestamp', 'desc') to avoid composite index error.
-      // We’ll sort on the client after merging.
+      // Fetch more transactions to ensure we get the latest 5 overall
+      // We'll fetch 10 of each, then sort and take top 5
       const sentQueryRef = query(
         transactionsRef,
-        where('fromUid', '==', user.uid),
-        limit(5)
+        where('fromUid', '==', user.uid)
+        // Removed orderBy to avoid composite index requirement
       );
   
       const receivedQueryRef = query(
         transactionsRef,
-        where('toUid', '==', user.uid),
-        limit(5)
+        where('toUid', '==', user.uid)
+        // Removed orderBy to avoid composite index requirement
       );
   
-      // ⬇️ Let errors be handled by the outer try/catch, 
-      // don’t replace snapshots with plain objects.
       const [sentSnapshot, receivedSnapshot] = await Promise.all([
         getDocs(sentQueryRef),
         getDocs(receivedQueryRef),
@@ -86,7 +86,7 @@ export default function HomeScreen({ navigation }) {
   
       const transactionsData = [];
   
-      // Process sent transactions
+      // Sent
       sentSnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         transactionsData.push({
@@ -96,7 +96,7 @@ export default function HomeScreen({ navigation }) {
         });
       });
   
-      // Process received transactions
+      // Received
       receivedSnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         transactionsData.push({
@@ -106,45 +106,61 @@ export default function HomeScreen({ navigation }) {
         });
       });
   
-      // Sort by timestamp and limit to 5 most recent
+      // Sort all by timestamp (newest first)
       transactionsData.sort((a, b) => {
         const aTime = a?.timestamp?.toDate
           ? a.timestamp.toDate()
           : a.timestamp
           ? new Date(a.timestamp)
-          : new Date(0); // fallback if missing
-
+          : new Date(0);
+  
         const bTime = b?.timestamp?.toDate
           ? b.timestamp.toDate()
           : b.timestamp
           ? new Date(b.timestamp)
           : new Date(0);
-
+  
         return bTime - aTime; // newest first
       });
-
-      // Fetch recipient/sender information for each transaction
+  
+      // Take the TRUE latest 5 and enrich with other user info
       const transactionsWithRecipients = await Promise.all(
         transactionsData.slice(0, 5).map(async (transaction) => {
           try {
-            const otherUid = transaction.type === 'sent' ? transaction.toUid : transaction.fromUid;
+            const otherUid =
+              transaction.type === 'sent'
+                ? transaction.toUid
+                : transaction.fromUid;
+  
             if (otherUid) {
               const otherUserDocRef = doc(db, 'Users', otherUid);
               const otherUserDocSnap = await getDoc(otherUserDocRef);
+  
               if (otherUserDocSnap.exists()) {
                 const otherUserData = otherUserDocSnap.data();
                 return {
                   ...transaction,
-                  recipientName: getUserName(otherUserData.firstName, otherUserData.lastName),
-                  recipientInitials: getUserInitials(otherUserData.firstName, otherUserData.lastName),
+                  recipientName: getUserName(
+                    otherUserData.firstName,
+                    otherUserData.lastName
+                  ),
+                  // You can add initials if you want:
+                  // recipientInitials: getInitialsFromNames(
+                  //   otherUserData.firstName,
+                  //   otherUserData.lastName
+                  // ),
                   recipientEmail: otherUserData.email || null,
                   recipientPhone: otherUserData.phoneNumber || null,
                 };
               }
             }
-          } catch (error) {
-            console.error(`Error fetching recipient for transaction ${transaction.id}:`, error);
+          } catch (err) {
+            console.error(
+              `Error fetching recipient for transaction ${transaction.id}:`,
+              err
+            );
           }
+  
           return {
             ...transaction,
             recipientName: 'Unknown User',
@@ -154,10 +170,10 @@ export default function HomeScreen({ navigation }) {
           };
         })
       );
-
+  
       setTransactions(transactionsWithRecipients);
     } catch (error) {
-      console.error('Error fetching data:', error);
+      console.error('Error fetching data:', error?.message || error);
     } finally {
       setLoading(false);
       setRefreshing(false);

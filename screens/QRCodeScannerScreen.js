@@ -137,11 +137,11 @@ export default function QRCodeScannerScreen({ navigation }) {
           return;
         }
 
-        // All checks passed - navigate to confirmation
+        // All checks passed - navigate to reason selection screen
         setIsScanning(false);
         // Keep the lock true while we navigate; when the user comes back,
         // useFocusEffect will reset the lock.
-        navigation.navigate('PaymentConfirmation', {
+        navigation.navigate('QRReason', {
           recipientUid: parsedData.uid,
           amount: parsedData.amount,
           currency: parsedData.currency,

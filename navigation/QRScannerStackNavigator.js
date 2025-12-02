@@ -4,6 +4,7 @@ import { colors } from '../constants/colors';
 
 // Import screens
 import QRCodeScannerScreen from '../screens/QRCodeScannerScreen';
+import QRReasonScreen from '../screens/QRReasonScreen';
 import PaymentConfirmationScreen from '../screens/PaymentConfirmationScreen';
 
 const Stack = createNativeStackNavigator();
@@ -24,6 +25,14 @@ export default function QRScannerStackNavigator() {
         component={QRCodeScannerScreen}
         options={{
           headerShown: false,
+        }}
+      />
+      <Stack.Screen
+        name="QRReason"
+        component={QRReasonScreen}
+        options={{
+          title: 'Select Reason',
+          presentation: 'modal',
         }}
       />
       <Stack.Screen
