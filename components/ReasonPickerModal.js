@@ -14,14 +14,14 @@ import { colors } from '../constants/colors';
 
 // Static list of transaction reasons
 const TRANSACTION_REASONS = [
-  'Payment for Services',
+  'Services',
   'Gift',
-  'Family Support',
-  'Bill Payment',
+  'Family',
+  'Bills',
   'Shopping',
-  'Food & Dining',
-  'Transportation',
-  'Medical Expenses',
+  'Food',
+  'Transport',
+  'Medical',
   'Education',
   'Other',
 ];

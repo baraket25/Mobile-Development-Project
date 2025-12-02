@@ -34,6 +34,7 @@ export default function StatisticsScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState('sent'); // 'sent' or 'received'
+  const [currencyFilter, setCurrencyFilter] = useState('LBP'); // 'LBP' or 'USD'
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statistics, setStatistics] = useState({
@@ -44,12 +45,12 @@ export default function StatisticsScreen() {
 
   useEffect(() => {
     fetchTransactions();
-  }, [user, filter]);
+  }, [user, filter, currencyFilter]);
 
   useFocusEffect(
     React.useCallback(() => {
       fetchTransactions();
-    }, [filter])
+    }, [filter, currencyFilter])
   );
 
   const fetchTransactions = async () => {
@@ -74,10 +75,13 @@ export default function StatisticsScreen() {
 
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
-        transactionsData.push({
-          id: docSnap.id,
-          ...data,
-        });
+        // Filter by currency
+        if (data.currency === currencyFilter) {
+          transactionsData.push({
+            id: docSnap.id,
+            ...data,
+          });
+        }
       });
 
       setTransactions(transactionsData);
@@ -129,6 +133,10 @@ export default function StatisticsScreen() {
     });
   };
 
+  const formatCurrency = (amount) => {
+    return `${formatBalance(amount)} ${currencyFilter}`;
+  };
+
   const getPieChartData = () => {
     if (statistics.byReason.length === 0) {
       return [];
@@ -163,46 +171,81 @@ export default function StatisticsScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Segment Control */}
-      <View style={[styles.segmentControl, { marginTop: 10 }]}>
-        <TouchableOpacity
-          style={[styles.segmentButton, filter === 'sent' && styles.segmentButtonActive]}
-          onPress={() => setFilter('sent')}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="arrow-up-circle"
-            size={18}
-            color={filter === 'sent' ? colors.text.inverse : colors.text.secondary}
-          />
-          <Text
-            style={[
-              styles.segmentText,
-              filter === 'sent' && styles.segmentTextActive,
-            ]}
+      {/* Segment Controls */}
+      <View style={styles.controlsContainer}>
+        {/* Sent/Received Filter */}
+        <View style={[styles.segmentControl, { marginTop: 10 }]}>
+          <TouchableOpacity
+            style={[styles.segmentButton, filter === 'sent' && styles.segmentButtonActive]}
+            onPress={() => setFilter('sent')}
+            activeOpacity={0.8}
           >
-            Sent
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.segmentButton, filter === 'received' && styles.segmentButtonActive]}
-          onPress={() => setFilter('received')}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="arrow-down-circle"
-            size={18}
-            color={filter === 'received' ? colors.text.inverse : colors.text.secondary}
-          />
-          <Text
-            style={[
-              styles.segmentText,
-              filter === 'received' && styles.segmentTextActive,
-            ]}
+            <Ionicons
+              name="arrow-up-circle"
+              size={18}
+              color={filter === 'sent' ? colors.text.inverse : colors.text.secondary}
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                filter === 'sent' && styles.segmentTextActive,
+              ]}
+            >
+              Sent
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.segmentButton, filter === 'received' && styles.segmentButtonActive]}
+            onPress={() => setFilter('received')}
+            activeOpacity={0.8}
           >
-            Received
-          </Text>
-        </TouchableOpacity>
+            <Ionicons
+              name="arrow-down-circle"
+              size={18}
+              color={filter === 'received' ? colors.text.inverse : colors.text.secondary}
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                filter === 'received' && styles.segmentTextActive,
+              ]}
+            >
+              Received
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Currency Filter */}
+        <View style={[styles.segmentControl, { marginTop: 8, marginBottom: 16 }]}>
+          <TouchableOpacity
+            style={[styles.segmentButton, currencyFilter === 'LBP' && styles.segmentButtonActive]}
+            onPress={() => setCurrencyFilter('LBP')}
+            activeOpacity={0.8}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                currencyFilter === 'LBP' && styles.segmentTextActive,
+              ]}
+            >
+              LBP
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.segmentButton, currencyFilter === 'USD' && styles.segmentButtonActive]}
+            onPress={() => setCurrencyFilter('USD')}
+            activeOpacity={0.8}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                currencyFilter === 'USD' && styles.segmentTextActive,
+              ]}
+            >
+              USD
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -216,7 +259,7 @@ export default function StatisticsScreen() {
         {!hasData ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="stats-chart-outline" size={64} color={colors.text.tertiary} />
-            <Text style={styles.emptyText}>No {filter} transactions yet</Text>
+            <Text style={styles.emptyText}>No {filter} transactions in {currencyFilter} yet</Text>
             <Text style={styles.emptySubtext}>
               Your statistics will appear here once you have transactions
             </Text>
@@ -227,9 +270,9 @@ export default function StatisticsScreen() {
             <View style={styles.summaryContainer}>
               <View style={styles.summaryCard}>
                 <Ionicons name="cash-outline" size={24} color={colors.accent.primary} />
-                <Text style={styles.summaryLabel}>Total Amount</Text>
+                <Text style={styles.summaryLabel}>Total Amount ({currencyFilter})</Text>
                 <Text style={styles.summaryValue}>
-                  {formatBalance(statistics.totalAmount)}
+                  {formatCurrency(statistics.totalAmount)}
                 </Text>
               </View>
               <View style={styles.summaryCard}>
@@ -246,7 +289,7 @@ export default function StatisticsScreen() {
                 <View style={styles.pieChartWrapper}>
                   <PieChart
                     data={pieChartData}
-                    width={300}
+                    width={360}
                     height={220}
                     chartConfig={{
                       color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
@@ -289,7 +332,7 @@ export default function StatisticsScreen() {
                   </View>
                   <View style={styles.detailRowRight}>
                     <Text style={styles.detailAmount}>
-                      {formatBalance(item.amount)}
+                      {formatCurrency(item.amount)}
                     </Text>
                     <Text style={styles.detailPercentage}>
                       {getPercentage(item.amount)}%
@@ -314,11 +357,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  controlsContainer: {
+    paddingHorizontal: 20,
+  },
   segmentControl: {
     flexDirection: 'row',
     backgroundColor: colors.background.card,
-    marginHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 0,
     borderRadius: 12,
     padding: 4,
   },
