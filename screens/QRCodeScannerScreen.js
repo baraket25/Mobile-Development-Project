@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Linking,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -25,8 +27,33 @@ export default function QRCodeScannerScreen({ navigation }) {
   // This ref is the *real* gate that avoids multiple scans firing at once
   const scanLockRef = useRef(false);
 
-  useEffect(() => {
+  const openAppSettings = () => {
+    if (Platform.OS === 'ios') {
+      Linking.openURL('app-settings:');
+    } else {
+      Linking.openSettings();
+    }
+  };
+
+  const handlePermissionRequest = async () => {
     if (permission && !permission.granted) {
+      const result = await requestPermission();
+      // If permission is still denied after request, open settings
+      if (!result.granted) {
+        Alert.alert(
+          'Camera Permission Required',
+          'Please enable camera access in your device settings to scan QR codes.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: openAppSettings },
+          ]
+        );
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (permission && !permission.granted && permission.canAskAgain) {
       requestPermission();
     }
   }, [permission]);
@@ -163,19 +190,24 @@ export default function QRCodeScannerScreen({ navigation }) {
   }
 
   if (!permission.granted) {
+    const canAskAgain = permission.canAskAgain !== false;
     return (
       <View style={[styles.container, styles.centerContent]}>
         <Ionicons name="camera-outline" size={64} color={colors.text.tertiary} />
         <Text style={styles.permissionText}>Camera permission is required</Text>
         <Text style={styles.permissionSubtext}>
-          Please grant camera access to scan QR codes
+          {canAskAgain 
+            ? 'Please grant camera access to scan QR codes'
+            : 'Camera access is denied. Please enable it in your device settings.'}
         </Text>
         <TouchableOpacity
           style={styles.permissionButton}
-          onPress={requestPermission}
+          onPress={canAskAgain ? handlePermissionRequest : openAppSettings}
           activeOpacity={0.8}
         >
-          <Text style={styles.permissionButtonText}>Grant Permission</Text>
+          <Text style={styles.permissionButtonText}>
+            {canAskAgain ? 'Grant Permission' : 'Open Settings'}
+          </Text>
         </TouchableOpacity>
       </View>
     );

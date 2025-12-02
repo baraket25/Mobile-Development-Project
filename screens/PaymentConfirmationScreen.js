@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
@@ -127,8 +128,26 @@ export default function PaymentConfirmationScreen({ route, navigation }) {
           {
             text: 'OK',
             onPress: () => {
-              // Navigate back to QR scanner (which will reset via useFocusEffect)
-              navigation.goBack();
+              // Navigate to root view (Home tab)
+              // Get the tab navigator (parent of QRScannerStackNavigator)
+              const tabNavigator = navigation.getParent()?.getParent();
+              if (tabNavigator) {
+                // Reset the QRScanner stack to its initial state first
+                const qrStackNavigator = navigation.getParent();
+                if (qrStackNavigator) {
+                  qrStackNavigator.dispatch(
+                    CommonActions.reset({
+                      index: 0,
+                      routes: [{ name: 'QRScannerMain' }],
+                    })
+                  );
+                }
+                // Then navigate to Home tab
+                tabNavigator.navigate('Home');
+              } else {
+                // Fallback: just pop to top
+                navigation.popToTop();
+              }
             },
           },
         ]

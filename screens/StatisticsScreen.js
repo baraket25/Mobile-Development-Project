@@ -442,21 +442,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   colorIndicator: {
     width: 12,
     height: 12,
     borderRadius: 6,
     marginRight: 12,
+    flexShrink: 0,
   },
   detailRowInfo: {
     flex: 1,
+    minWidth: 0,
   },
   detailReason: {
     fontSize: 16,
     fontWeight: '600',
     color: colors.text.primary,
     marginBottom: 4,
+    flexWrap: 'wrap',
   },
   detailCount: {
     fontSize: 12,
@@ -464,6 +468,8 @@ const styles = StyleSheet.create({
   },
   detailRowRight: {
     alignItems: 'flex-end',
+    marginLeft: 12,
+    flexShrink: 0,
   },
   detailAmount: {
     fontSize: 16,
