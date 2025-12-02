@@ -35,80 +35,89 @@ export default function TransactionHistoryScreen({ navigation }) {
       setLoading(false);
       return;
     }
-
+  
     try {
-      const transactionsRef = collection(db, 'transactions');
-      
-      let sentQuery, receivedQuery;
-      
+      setLoading(true);
+  
+      const transactionsRef = collection(db, 'Transactions');
+  
+      let sentQueryRef = null;
+      let receivedQueryRef = null;
+  
       if (filter === 'all') {
-        // Query for both sent and received
-        sentQuery = query(
+        // both sent and received
+        sentQueryRef = query(
           transactionsRef,
-          where('fromUserId', '==', user.uid),
-          orderBy('timestamp', 'desc')
+          where('fromUid', '==', user.uid)
+          // removed orderBy here, we sort on client
         );
-        receivedQuery = query(
+        receivedQueryRef = query(
           transactionsRef,
-          where('toUserId', '==', user.uid),
-          orderBy('timestamp', 'desc')
+          where('toUid', '==', user.uid)
+          // removed orderBy here, we sort on client
         );
       } else if (filter === 'sent') {
-        // Only sent transactions
-        sentQuery = query(
+        sentQueryRef = query(
           transactionsRef,
-          where('fromUserId', '==', user.uid),
-          orderBy('timestamp', 'desc')
+          where('fromUid', '==', user.uid)
         );
-        receivedQuery = null;
       } else if (filter === 'received') {
-        // Only received transactions
-        sentQuery = null;
-        receivedQuery = query(
+        receivedQueryRef = query(
           transactionsRef,
-          where('toUserId', '==', user.uid),
-          orderBy('timestamp', 'desc')
+          where('toUid', '==', user.uid)
         );
       }
-
+  
       const queries = [];
-      if (sentQuery) queries.push(getDocs(sentQuery).catch(() => ({ docs: [] })));
-      if (receivedQuery) queries.push(getDocs(receivedQuery).catch(() => ({ docs: [] })));
-      
+      if (sentQueryRef) queries.push(getDocs(sentQueryRef));   // ❌ no .catch(...)
+      if (receivedQueryRef) queries.push(getDocs(receivedQueryRef));
+  
       const snapshots = await Promise.all(queries);
-      
+  
       const transactionsData = [];
-      
+  
       // Process sent transactions
-      if (sentQuery && snapshots[0]) {
-        snapshots[0].forEach((doc) => {
+      if (sentQueryRef && snapshots[0]) {
+        snapshots[0].forEach((docSnap) => {
+          const data = docSnap.data();
           transactionsData.push({
-            id: doc.id,
-            ...doc.data(),
+            id: docSnap.id,
+            ...data,
             type: 'sent',
           });
         });
       }
-      
+  
       // Process received transactions
-      const receivedIndex = sentQuery ? 1 : 0;
-      if (receivedQuery && snapshots[receivedIndex]) {
-        snapshots[receivedIndex].forEach((doc) => {
+      const receivedIndex = sentQueryRef ? 1 : 0;
+      if (receivedQueryRef && snapshots[receivedIndex]) {
+        snapshots[receivedIndex].forEach((docSnap) => {
+          const data = docSnap.data();
           transactionsData.push({
-            id: doc.id,
-            ...doc.data(),
+            id: docSnap.id,
+            ...data,
             type: 'received',
           });
         });
       }
-      
-      // Sort by timestamp
+  
+      // Sort by timestamp (newest first)
       transactionsData.sort((a, b) => {
-        const aTime = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp);
-        const bTime = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp);
+        const aTime = a?.timestamp?.toDate
+          ? a.timestamp.toDate()
+          : a.timestamp
+          ? new Date(a.timestamp)
+          : new Date(0);
+  
+        const bTime = b?.timestamp?.toDate
+          ? b.timestamp.toDate()
+          : b.timestamp
+          ? new Date(b.timestamp)
+          : new Date(0);
+  
         return bTime - aTime;
       });
-
+  
       setTransactions(transactionsData);
     } catch (error) {
       console.error('Error fetching transactions:', error);

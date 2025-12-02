@@ -24,7 +24,7 @@ export default function TransactionDetailsScreen({ route }) {
 
   const fetchTransaction = async () => {
     try {
-      const transactionDocRef = doc(db, 'transactions', transactionId);
+      const transactionDocRef = doc(db, 'Transactions', transactionId);
       const transactionDocSnap = await getDoc(transactionDocRef);
       
       if (transactionDocSnap.exists()) {
@@ -35,9 +35,9 @@ export default function TransactionDetailsScreen({ route }) {
         
         // Determine transaction type if not already set
         if (!transactionData.type && user?.uid) {
-          if (transactionData.fromUserId === user.uid) {
+          if (transactionData.fromUid === user.uid) {
             transactionData.type = 'sent';
-          } else if (transactionData.toUserId === user.uid) {
+          } else if (transactionData.toUid === user.uid) {
             transactionData.type = 'received';
           }
         }

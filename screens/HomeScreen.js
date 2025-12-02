@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +23,7 @@ export default function HomeScreen({ navigation }) {
   const [userData, setUserData] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [lbpVisible, setLbpVisible] = useState(false);
   const [usdVisible, setUsdVisible] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -36,78 +38,102 @@ export default function HomeScreen({ navigation }) {
     }, [user])
   );
 
-  const fetchData = async () => {
+  const fetchData = async (isRefreshing = false) => {
     if (!user?.uid) {
       setLoading(false);
+      setRefreshing(false);
       return;
     }
-
+  
     try {
+      if (isRefreshing) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+  
       // Fetch user data
       const userDocRef = doc(db, 'Users', user.uid);
       const userDocSnap = await getDoc(userDocRef);
-      
+  
       if (userDocSnap.exists()) {
         setUserData(userDocSnap.data());
       }
-
+  
       // Fetch recent transactions (both sent and received)
-      const transactionsRef = collection(db, 'transactions');
-      
-      // Query for sent transactions
-      const sentQuery = query(
+      const transactionsRef = collection(db, 'Transactions');
+  
+      // ⬇️ Removed orderBy('timestamp', 'desc') to avoid composite index error.
+      // We’ll sort on the client after merging.
+      const sentQueryRef = query(
         transactionsRef,
-        where('fromUserId', '==', user.uid),
-        orderBy('timestamp', 'desc'),
+        where('fromUid', '==', user.uid),
         limit(5)
       );
-      
-      // Query for received transactions
-      const receivedQuery = query(
+  
+      const receivedQueryRef = query(
         transactionsRef,
-        where('toUserId', '==', user.uid),
-        orderBy('timestamp', 'desc'),
+        where('toUid', '==', user.uid),
         limit(5)
       );
-      
+  
+      // ⬇️ Let errors be handled by the outer try/catch, 
+      // don’t replace snapshots with plain objects.
       const [sentSnapshot, receivedSnapshot] = await Promise.all([
-        getDocs(sentQuery).catch(() => ({ docs: [] })),
-        getDocs(receivedQuery).catch(() => ({ docs: [] })),
+        getDocs(sentQueryRef),
+        getDocs(receivedQueryRef),
       ]);
-      
+  
       const transactionsData = [];
-      
+  
       // Process sent transactions
-      sentSnapshot.forEach((doc) => {
+      sentSnapshot.forEach((docSnap) => {
+        const data = docSnap.data();
         transactionsData.push({
-          id: doc.id,
-          ...doc.data(),
+          id: docSnap.id,
+          ...data,
           type: 'sent',
         });
       });
-      
+  
       // Process received transactions
-      receivedSnapshot.forEach((doc) => {
+      receivedSnapshot.forEach((docSnap) => {
+        const data = docSnap.data();
         transactionsData.push({
-          id: doc.id,
-          ...doc.data(),
+          id: docSnap.id,
+          ...data,
           type: 'received',
         });
       });
-      
+  
       // Sort by timestamp and limit to 5 most recent
       transactionsData.sort((a, b) => {
-        const aTime = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp);
-        const bTime = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp);
-        return bTime - aTime;
+        const aTime = a?.timestamp?.toDate
+          ? a.timestamp.toDate()
+          : a.timestamp
+          ? new Date(a.timestamp)
+          : new Date(0); // fallback if missing
+  
+        const bTime = b?.timestamp?.toDate
+          ? b.timestamp.toDate()
+          : b.timestamp
+          ? new Date(b.timestamp)
+          : new Date(0);
+  
+        return bTime - aTime; // newest first
       });
-      
+  
       setTransactions(transactionsData.slice(0, 5));
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+  };
+
+  const onRefresh = () => {
+    fetchData(true);
   };
 
   const getUserInitials = () => {
@@ -254,6 +280,14 @@ export default function HomeScreen({ navigation }) {
           { paddingTop: headerHeight || insets.top + 200 }
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accent.primary}
+            colors={[colors.accent.primary]}
+          />
+        }
       >
       {/* Send/Receive Section */}
       <View style={styles.actionSection}>
