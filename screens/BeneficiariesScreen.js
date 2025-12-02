@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
@@ -180,14 +180,43 @@ export default function BeneficiariesScreen({ navigation }) {
               <TouchableOpacity
                 style={styles.beneficiaryCardContent}
                 onPress={() => {
-                  // Navigate to Send screen in Home stack
-                  navigation.navigate('Home', {
-                    screen: 'Send',
-                    params: {
-                      prefillPhoneNumber: beneficiary.phoneNumber?.toString() || '',
-                      prefillRecipientUid: beneficiary.uid,
-                    },
-                  });
+                  // Navigate directly to Send screen in Home stack without showing Home first
+                  const parent = navigation.getParent();
+                  if (parent) {
+                    // Reset the Home stack to show Send directly
+                    parent.dispatch(
+                      CommonActions.reset({
+                        index: 0,
+                        routes: [
+                          {
+                            name: 'Home',
+                            state: {
+                              routes: [
+                                { name: 'HomeMain' },
+                                {
+                                  name: 'Send',
+                                  params: {
+                                    prefillPhoneNumber: beneficiary.phoneNumber?.toString() || '',
+                                    prefillRecipientUid: beneficiary.uid,
+                                  },
+                                },
+                              ],
+                              index: 1, // Show Send screen (index 1)
+                            },
+                          },
+                        ],
+                      })
+                    );
+                  } else {
+                    // Fallback - simple navigate
+                    navigation.navigate('Home', {
+                      screen: 'Send',
+                      params: {
+                        prefillPhoneNumber: beneficiary.phoneNumber?.toString() || '',
+                        prefillRecipientUid: beneficiary.uid,
+                      },
+                    });
+                  }
                 }}
                 activeOpacity={0.7}
               >
