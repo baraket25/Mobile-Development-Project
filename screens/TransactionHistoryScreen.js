@@ -51,7 +51,7 @@ export default function TransactionHistoryScreen({ navigation }) {
         sentQueryRef = query(
           transactionsRef,
           where('fromUid', '==', user.uid)
-          // removed orderBy here, we sort on client
+          // removed orderBy here, we sort on client 
         );
         receivedQueryRef = query(
           transactionsRef,

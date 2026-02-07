@@ -28,17 +28,17 @@ export default function HomeScreen({ navigation }) {
   const [usdVisible, setUsdVisible] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
 
-  useEffect(() => {
+  useEffect(() => { //innitial data fetch
     fetchData();
   }, [user]);
 
-  useFocusEffect(
+  useFocusEffect( //refetch on screen focus
     React.useCallback(() => {
       fetchData();
     }, [user])
   );
 
-  const fetchData = async (isRefreshing = false) => {
+  const fetchData = async (isRefreshing = false) => { //fetch user data + transactions
     if (!user?.uid) {
       setLoading(false);
       setRefreshing(false);
